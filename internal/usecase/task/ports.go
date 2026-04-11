@@ -2,8 +2,10 @@ package task
 
 import (
 	"context"
+	"encoding/json"
 
 	taskdomain "example.com/taskservice/internal/domain/task"
+	recurrence "example.com/taskservice/internal/domain/task/recurrence"
 )
 
 type Repository interface {
@@ -26,10 +28,17 @@ type CreateInput struct {
 	Title       string
 	Description string
 	Status      taskdomain.Status
+	Recurrence  *RecurrenceInput
 }
 
 type UpdateInput struct {
 	Title       string
 	Description string
 	Status      taskdomain.Status
+	Recurrence  *RecurrenceInput
+}
+
+type RecurrenceInput struct {
+	Type   recurrence.RecurrenceType
+	Config json.RawMessage
 }

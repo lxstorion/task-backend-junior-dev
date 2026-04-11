@@ -27,10 +27,16 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	recurrenceInput := &taskusecase.RecurrenceInput{
+		Type:   req.Recurrence.Type,
+		Config: req.Recurrence.Config,
+	}
+
 	created, err := h.usecase.Create(r.Context(), taskusecase.CreateInput{
 		Title:       req.Title,
 		Description: req.Description,
 		Status:      req.Status,
+		Recurrence:  recurrenceInput,
 	})
 	if err != nil {
 		writeUsecaseError(w, err)
@@ -69,10 +75,16 @@ func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	recurrenceInput := &taskusecase.RecurrenceInput{
+		Type:   req.Recurrence.Type,
+		Config: req.Recurrence.Config,
+	}
+
 	updated, err := h.usecase.Update(r.Context(), id, taskusecase.UpdateInput{
 		Title:       req.Title,
 		Description: req.Description,
 		Status:      req.Status,
+		Recurrence:  recurrenceInput,
 	})
 	if err != nil {
 		writeUsecaseError(w, err)

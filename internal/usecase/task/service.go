@@ -2,11 +2,14 @@ package task
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	taskdomain "example.com/taskservice/internal/domain/task"
+	recurrence "example.com/taskservice/internal/domain/task/recurrence"
 )
 
 type Service struct {
@@ -27,10 +30,19 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (*taskdomain.Ta
 		return nil, err
 	}
 
+	var recurrence *recurrence.Recurrence
+	if input.Recurrence != nil {
+		recurrence, err = mapInputToRecurrence(*normalized.Recurrence)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	model := &taskdomain.Task{
 		Title:       normalized.Title,
 		Description: normalized.Description,
 		Status:      normalized.Status,
+		Recurrence:  recurrence,
 	}
 	now := s.now()
 	model.CreatedAt = now
@@ -62,12 +74,21 @@ func (s *Service) Update(ctx context.Context, id int64, input UpdateInput) (*tas
 		return nil, err
 	}
 
+	var recurrence *recurrence.Recurrence
+	if input.Recurrence != nil {
+		recurrence, err = mapInputToRecurrence(*normalized.Recurrence)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	model := &taskdomain.Task{
 		ID:          id,
 		Title:       normalized.Title,
 		Description: normalized.Description,
 		Status:      normalized.Status,
 		UpdatedAt:   s.now(),
+		Recurrence:  recurrence,
 	}
 
 	updated, err := s.repo.Update(ctx, model)
@@ -106,6 +127,12 @@ func validateCreateInput(input CreateInput) (CreateInput, error) {
 		return CreateInput{}, fmt.Errorf("%w: invalid status", ErrInvalidInput)
 	}
 
+	if input.Recurrence != nil {
+		if !input.Recurrence.Type.Valid() {
+			return CreateInput{}, fmt.Errorf("%w: invalid recurrence type")
+		}
+	}
+
 	return input, nil
 }
 
@@ -121,5 +148,77 @@ func validateUpdateInput(input UpdateInput) (UpdateInput, error) {
 		return UpdateInput{}, fmt.Errorf("%w: invalid status", ErrInvalidInput)
 	}
 
+	if input.Recurrence != nil {
+		if !input.Recurrence.Type.Valid() {
+			return UpdateInput{}, fmt.Errorf("%w: invalid recurrence type")
+		}
+	}
+
 	return input, nil
+}
+
+func mapInputToRecurrence(input RecurrenceInput) (*recurrence.Recurrence, error) {
+	var rule recurrence.RecurrenceRule
+
+	switch input.Type {
+	case recurrence.RecurrenceDaily:
+		type DailyConfig struct {
+			Interval int
+		}
+		var cfg DailyConfig
+		err := json.Unmarshal(input.Config, &cfg)
+		if err != nil {
+			return nil, err
+		}
+		rule = &recurrence.DailyRule{
+			Interval: cfg.Interval,
+		}
+
+	case recurrence.RecurrenceMonthly:
+		type MonthlyConfig struct {
+			Day int
+		}
+		var cfg MonthlyConfig
+		err := json.Unmarshal(input.Config, &cfg)
+		if err != nil {
+			return nil, err
+		}
+		rule = &recurrence.MonthlyRule{
+			Day: cfg.Day,
+		}
+
+	case recurrence.RecurrenceConcrete:
+		type ConcreteDatesConfig struct {
+			Dates []time.Time
+		}
+		var cfg ConcreteDatesConfig
+		err := json.Unmarshal(input.Config, &cfg)
+		if err != nil {
+			return nil, err
+		}
+		rule = &recurrence.ConcreteDatesRule{
+			Dates: cfg.Dates,
+		}
+
+	case recurrence.RecurrenceEven:
+		type EvenDayConfig struct {
+			Even bool
+		}
+		var cfg EvenDayConfig
+		err := json.Unmarshal(input.Config, &cfg)
+		if err != nil {
+			return nil, err
+		}
+		rule = &recurrence.EvenOddDaysRule{
+			Even: cfg.Even,
+		}
+
+	default:
+		return nil, errors.New("cannot parse to recurrence config")
+	}
+
+	return &recurrence.Recurrence{
+		Type: input.Type,
+		Rule: rule,
+	}, nil
 }
